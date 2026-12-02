@@ -1,20 +1,24 @@
 # .github/actions/codebase-snapshot/Dockerfile
 
-FROM node:20-slim
+FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
 
 WORKDIR /app
-
-COPY package.json ./
-COPY package-lock.json ./
-COPY tsconfig.json ./
-COPY common ./common
-COPY codebase-snapshot/src ./codebase-snapshot/src
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     zip \
     tar \
-    && npm ci \
-    && apt-get clean && rm -rf /var/lib/apt/lists/*
+    && apt-get clean && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /app/codebase-snapshot/dist /app/common \
+    && chown -R node:node /app
+
+USER node
+
+COPY --chown=node:node package.json package-lock.json ./
+RUN npm ci --ignore-scripts
+
+COPY --chown=node:node tsconfig.json ./
+COPY --chown=node:node common ./common
+COPY --chown=node:node codebase-snapshot/src ./codebase-snapshot/src
 
 RUN npm run build:snapshot
 
