@@ -8,6 +8,7 @@ import { uploadSealFile } from '../../common/src/seal-api.js';
 import { uploadSnapshotFile } from './upload.js';
 
 jest.mock('@actions/core');
+jest.mock('@actions/github', () => ({ context: {} }));
 jest.mock('../../common/src/seal-api.js');
 
 const limit = 30 * 1024 * 1024;

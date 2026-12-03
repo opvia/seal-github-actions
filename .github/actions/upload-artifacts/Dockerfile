@@ -1,16 +1,20 @@
 # .github/actions/upload-artifacts/Dockerfile
 
-FROM node:20-slim
+FROM node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
 
 WORKDIR /app
 
-COPY package.json ./
-COPY package-lock.json ./
-COPY tsconfig.json ./
-COPY common ./common
-COPY upload-artifacts/src ./upload-artifacts/src
+RUN mkdir -p /app/upload-artifacts/dist /app/common \
+    && chown -R node:node /app
 
-RUN npm ci
+USER node
+
+COPY --chown=node:node package.json package-lock.json ./
+RUN npm ci --ignore-scripts
+
+COPY --chown=node:node tsconfig.json ./
+COPY --chown=node:node common ./common
+COPY --chown=node:node upload-artifacts/src ./upload-artifacts/src
 
 RUN npm run build:artifacts
 
