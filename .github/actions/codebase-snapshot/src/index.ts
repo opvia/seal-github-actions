@@ -1,5 +1,5 @@
 import * as core from '@actions/core';
-import archiver from 'archiver'
+import { TarArchive, ZipArchive } from 'archiver';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
@@ -83,10 +83,13 @@ async function createArchive(
 
 	return new Promise<string>((resolve, reject) => {
 		const output = fsSync.createWriteStream(archivePath);
-		const archive = archiver(archiveConfig.format, {
+		const archiveOptions = {
 			gzip: archiveConfig.gzip,
 			zlib: { level: 9 } // Maximum compression level
-		});
+		};
+		const archive = archiveConfig.format === 'tar'
+			? new TarArchive(archiveOptions)
+			: new ZipArchive(archiveOptions);
 
 		output.on('close', async () => {
 			try {
