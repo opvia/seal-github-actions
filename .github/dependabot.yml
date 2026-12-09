@@ -1,0 +1,48 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /.github/actions
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/London
+    open-pull-requests-limit: 0
+    rebase-strategy: disabled
+    groups:
+      actions-npm-security-patch-minor:
+        applies-to: security-updates
+        update-types:
+          - minor
+          - patch
+        patterns:
+          - "*"
+      actions-npm-security-major:
+        applies-to: security-updates
+        update-types:
+          - major
+        patterns:
+          - "*"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/London
+    cooldown:
+      default-days: 7
+    rebase-strategy: disabled
+    groups:
+      github-actions-patch-minor:
+        update-types:
+          - minor
+          - patch
+        patterns:
+          - "*"
+      github-actions-major:
+        update-types:
+          - major
+        patterns:
+          - "*"

@@ -29,7 +29,7 @@
   },
   "homepage": "https://github.com/opvia/seal-github-actions#readme",
   "devDependencies": {
-    "@types/archiver": "^6.0.3",
+    "@types/archiver": "^8.0.0",
     "@types/jest": "^29.5.14",
     "@types/node": "^22.14.1",
     "@vercel/ncc": "^0.38.3",
@@ -42,8 +42,13 @@
     "@actions/github": "^8.0.1",
     "@actions/glob": "^0.5.1",
     "@aws-crypto/crc32c": "^5.2.0",
-    "archiver": "^7.0.1",
+    "archiver": "^8.0.0",
     "axios": "^1.21.1",
     "p-limit": "^7.3.0"
+  },
+  "overrides": {
+    "readdir-glob": {
+      "minimatch": "^11.0.12"
+    }
   }
 }
