@@ -46589,7 +46589,7 @@ function getCodebaseSnapshotInputs() {
  * Retrieves and validates inputs for the Upload Artifacts action.
  */
 function getUploadArtifactsInputs() {
-    return {
+    const inputs = {
         sealApiToken: lib_core.getInput('seal_api_token', { required: true }),
         sealApiBaseUrl: lib_core.getInput('seal_api_base_url', { required: true }),
         sealTemplateId: lib_core.getInput('seal_template_id', { required: true }),
@@ -46598,6 +46598,8 @@ function getUploadArtifactsInputs() {
         sealFileTypeTitle: lib_core.getInput('seal_file_type_title', { required: false }) || 'GitHub-Artifacts', // Default from action.yml
         artifactPatterns: lib_core.getInput('artifact_patterns', { required: true }),
     };
+    lib_core.setSecret(inputs.sealApiToken);
+    return inputs;
 }
 /**
  * Gets relevant context if the event is a pull request.
@@ -56968,7 +56970,8 @@ async function run() {
         return;
     }
     lib_core.info(`Running for PR #${prContext.prNumber} in workspace ${prContext.workspace}`);
-    lib_core.debug(`Inputs: ${JSON.stringify(inputs)}`);
+    const { sealApiToken: _redacted, ...loggedInputs } = inputs;
+    lib_core.debug(`Inputs: ${JSON.stringify(loggedInputs)}`);
     lib_core.endGroup();
     try {
         // --- Step 1: Find Artifact Files ---

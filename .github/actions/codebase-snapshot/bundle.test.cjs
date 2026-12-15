@@ -44,7 +44,7 @@ async function readJson(req) {
   return JSON.parse(Buffer.concat(chunks).toString());
 }
 
-async function scenario({ mode = '', large = false, archive = 'zip', failure = '', artifacts = false, templateId = '' }) {
+async function scenario({ mode = '', large = false, archive = 'zip', failure = '', artifacts = false, templateId = '', debug = false }) {
   const calls = [];
   const serverErrors = [];
   let uploaded = false;
@@ -142,6 +142,7 @@ async function scenario({ mode = '', large = false, archive = 'zip', failure = '
     INPUT_ARCHIVE_TYPE: archive, INPUT_ARTIFACT_PATTERNS: path.join(workspace, '*'),
     INPUT_SEAL_FIELD_NAME: 'Code Snapshot',
     INPUT_SIGNED_UPLOAD_TEMPLATE_ID: templateId,
+    ...(debug ? { RUNNER_DEBUG: '1' } : {}),
   };
   try {
     const result = await new Promise(resolve => execFile(process.execPath, [bundle],
@@ -150,9 +151,11 @@ async function scenario({ mode = '', large = false, archive = 'zip', failure = '
     expect(serverErrors).toEqual([]);
     // GitHub's runner consumes add-mask commands. Ignore those commands when
     // checking that regular log and error messages do not contain credentials.
+    const lines = result.output.split('\n');
+    expect(lines).toContain(`::add-mask::${apiToken}`);
+    const logs = lines.filter(line => !line.startsWith('::add-mask::')).join('\n');
+    expect(logs).not.toContain(apiToken);
     if (!artifacts) {
-      const logs = result.output.split('\n').filter(line => !line.startsWith('::add-mask::')).join('\n');
-      expect(logs).not.toContain(apiToken);
       expect(logs).not.toContain(uploadToken);
       expect(logs).not.toContain('signature=synthetic');
       expect((await fs.readdir(directory)).filter(name => name.startsWith('codebase-snapshot-'))).toEqual([]);
@@ -167,7 +170,7 @@ async function scenario({ mode = '', large = false, archive = 'zip', failure = '
 test.each([
   { name: 'default small snapshot', options: {} },
   { name: 'signed mode small snapshot', options: { mode: 'signed' } },
-  { name: 'default artifact upload', options: { artifacts: true } },
+  { name: 'default artifact upload', options: { artifacts: true, debug: true } },
 ])('$name retains direct upload and links the file version', async ({ options }) => {
   const result = await scenario(options);
   expect(result.code).toBe(0);

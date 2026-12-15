@@ -70896,7 +70896,7 @@ function getCodebaseSnapshotInputs() {
  * Retrieves and validates inputs for the Upload Artifacts action.
  */
 function getUploadArtifactsInputs() {
-    return {
+    const inputs = {
         sealApiToken: core.getInput('seal_api_token', { required: true }),
         sealApiBaseUrl: core.getInput('seal_api_base_url', { required: true }),
         sealTemplateId: core.getInput('seal_template_id', { required: true }),
@@ -70905,6 +70905,8 @@ function getUploadArtifactsInputs() {
         sealFileTypeTitle: core.getInput('seal_file_type_title', { required: false }) || 'GitHub-Artifacts', // Default from action.yml
         artifactPatterns: core.getInput('artifact_patterns', { required: true }),
     };
+    core.setSecret(inputs.sealApiToken);
+    return inputs;
 }
 /**
  * Gets relevant context if the event is a pull request.
