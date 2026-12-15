@@ -35,7 +35,8 @@ async function run(): Promise<void> {
 		return;
 	}
 	core.info(`Running for PR #${prContext.prNumber} in workspace ${prContext.workspace}`);
-	core.debug(`Inputs: ${JSON.stringify(inputs)}`);
+	const { sealApiToken: _redacted, ...loggedInputs } = inputs;
+	core.debug(`Inputs: ${JSON.stringify(loggedInputs)}`);
 	core.endGroup();
 
 	try {
