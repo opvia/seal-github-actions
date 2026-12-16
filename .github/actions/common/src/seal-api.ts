@@ -57,16 +57,33 @@ interface SealEntitySearchResponse {
 // --- Helper Functions ---
 
 /**
- * Normalize an API URL to ensure it ends with a /
+ * Validate and normalize an API URL to ensure it uses HTTPS without embedded credentials
+ * and ends with a trailing slash.
  */
-function normalizeApiUrl(url: string): string {
-	return url.endsWith('/') ? url : `${url}/`;
+export function normalizeApiUrl(url: string): string {
+	let parsed: URL;
+	try {
+		parsed = new URL(url.trim());
+	} catch {
+		throw new Error('Seal API base URL must be a valid HTTPS URL.');
+	}
+	if (parsed.protocol !== 'https:') {
+		throw new Error('Seal API base URL must use https://.');
+	}
+	if (parsed.username || parsed.password) {
+		throw new Error('Seal API base URL must not contain embedded credentials.');
+	}
+	if (parsed.search || parsed.hash) {
+		throw new Error('Seal API base URL must not contain query parameters or fragments.');
+	}
+	const href = parsed.href;
+	return href.endsWith('/') ? href : `${href}/`;
 }
 
 /**
  * Creates base Axios configuration for Seal API requests
  */
-function createApiConfig(
+export function createApiConfig(
 	apiToken: string,
 	extraHeaders: Record<string, string> = {},
 ): AxiosRequestConfig {
@@ -80,6 +97,8 @@ function createApiConfig(
 			Accept: 'application/json',
 			...extraHeaders,
 		},
+		// Refuse HTTP redirects so the Bearer token can never be forwarded to another host or downgraded to HTTP.
+		maxRedirects: 0,
 		validateStatus: (status: number) => status >= 200 && status < 500,
 	};
 }
@@ -539,6 +558,9 @@ export async function uploadSealFile(
 	const crc32cHash = await calculateCRC32CHash(filePath);
 	core.info(`[${functionName}] Calculated CRC32C Hash: ${crc32cHash}`);
 
+	if (!apiToken) {
+		throw new Error('Seal API token is required.');
+	}
 	const baseUrl = normalizeApiUrl(apiUrl);
 	const params = new URLSearchParams({
 		filename: sealFilename,
@@ -558,6 +580,7 @@ export async function uploadSealFile(
 		const startTime = Date.now();
 		response = await fetch(url, {
 			method: 'POST',
+			redirect: 'error',
 			headers: {
 				'Authorization': `Bearer ${apiToken.trim()}`,
 				'Content-Type': 'application/octet-stream',

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import type { CodebaseSnapshotInputs } from '../../common/src/github-context.js';
-import { uploadSealFile } from '../../common/src/seal-api.js';
+import { normalizeApiUrl, uploadSealFile } from '../../common/src/seal-api.js';
 
 const DIRECT_UPLOAD_LIMIT = 30 * 1024 * 1024;
 const CONTENT_TYPE = 'application/octet-stream';
@@ -48,7 +48,7 @@ async function uploadSignedFile(
 	const hash = createHash('md5');
 	for await (const chunk of createReadStream(filePath)) hash.update(chunk);
 	const contentMd5 = hash.digest('base64');
-	const baseUrl = inputs.sealApiBaseUrl.replace(/\/$/, '');
+	const baseUrl = normalizeApiUrl(inputs.sealApiBaseUrl).replace(/\/$/, '');
 	const apiHeaders = {
 		Authorization: `Bearer ${inputs.sealApiToken.trim()}`,
 		'Content-Type': 'application/json',
