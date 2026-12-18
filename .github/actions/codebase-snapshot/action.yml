@@ -31,7 +31,7 @@ inputs:
      required: false
      default: 'GitHub Artifacts'
   exclude_patterns:
-    description: 'Space-separated glob patterns to exclude from the archive (e.g., ".git/* node_modules/*").'
+    description: 'Additional space-separated glob patterns to exclude from the archive (e.g., "node_modules/** dist/**"). Built-in exclusions for .git/** and .env* are always applied.'
     required: false
   archive_type:
     description: 'The type of archive to create (supported: zip, tar).'

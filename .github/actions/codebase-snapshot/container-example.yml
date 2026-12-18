@@ -17,13 +17,15 @@ jobs:
     steps:
       # Step 1: Checkout code (of the repo using the action)
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          fetch-depth: 0 
+          fetch-depth: 0
+          persist-credentials: false
 
       # Step 2: Run the published Docker container action
       - name: Create and Upload Seal Snapshot
-        uses: docker://ghcr.io/opvia/codebase-snapshot-action:latest # Or version 
+        # Pin to an immutable image digest (@sha256:...) for production workflows
+        uses: docker://ghcr.io/opvia/codebase-snapshot-action:latest
         with:
           seal_api_token: ${{ secrets.SEAL_API_TOKEN }} 
           seal_api_base_url: 'https://us.backend.seal.run/api/'
@@ -31,5 +33,5 @@ jobs:
           seal_snapshot_field_name: 'Code Snapshot' 
           seal_file_type_title: 'GitHub-Artifacts'   
 
-          exclude_patterns: '.git/*' 
+          exclude_patterns: 'node_modules/**'
           archive_type: 'zip'

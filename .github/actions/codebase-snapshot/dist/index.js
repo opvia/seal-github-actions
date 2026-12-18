@@ -81393,6 +81393,41 @@ async function uploadSnapshotFile(inputs, filePath, filename) {
     return uploadSealFile(inputs.sealApiBaseUrl, inputs.sealApiToken, filePath, filename, inputs.sealFileTypeTitle, signed ? inputs.sealSystem : undefined);
 }
 
+;// CONCATENATED MODULE: ./codebase-snapshot/src/exclusions.ts
+/**
+ * Built-in glob patterns always excluded from codebase snapshots to prevent
+ * accidentally archiving git credentials (e.g. `.git/config` containing
+ * `GITHUB_TOKEN`) or local environment secret files (`.env`, `.env.*`).
+ */
+const BUILTIN_EXCLUDE_PATTERNS = [
+    '.git',
+    '.git/**',
+    '**/.git',
+    '**/.git/**',
+    '.env',
+    '.env.*',
+    '**/.env',
+    '**/.env.*',
+];
+/**
+ * Merges mandatory built-in sensitive exclusions with caller-supplied
+ * whitespace-separated exclude patterns, deduplicating while preserving order.
+ */
+function buildExcludePatterns(excludePatternsInput) {
+    const callerPatterns = (excludePatternsInput ?? '')
+        .split(/\s+/)
+        .filter((p) => p.length > 0);
+    const merged = [];
+    const seen = new Set();
+    for (const pattern of [...BUILTIN_EXCLUDE_PATTERNS, ...callerPatterns]) {
+        if (!seen.has(pattern)) {
+            seen.add(pattern);
+            merged.push(pattern);
+        }
+    }
+    return merged;
+}
+
 ;// CONCATENATED MODULE: ./codebase-snapshot/src/index.ts
 
 
@@ -81402,6 +81437,7 @@ async function uploadSnapshotFile(inputs, filePath, filename) {
 
  // Adjust paths if structure differs
  // Adjust paths
+
 
 /**
  * Gets the archive format configuration based on the specified type.
@@ -81440,8 +81476,8 @@ async function createArchive(inputs, prContext, snapshotDir) {
     const archivePath = external_node_path_default().join(snapshotDir, archiveName);
     lib_core.info(`Archive type: ${archiveConfig.format} (${archiveConfig.extension})`);
     lib_core.info(`Archive path: ${archivePath}`);
-    const patterns = inputs.excludePatterns.split(/\s+/).filter(p => p.length > 0);
-    lib_core.info(`Exclude patterns: ${patterns.join(', ') || 'None'}`);
+    const patterns = buildExcludePatterns(inputs.excludePatterns);
+    lib_core.info(`Exclude patterns: ${patterns.join(', ')}`);
     return new Promise((resolve, reject) => {
         const output = external_node_fs_default().createWriteStream(archivePath);
         const archiveOptions = {
