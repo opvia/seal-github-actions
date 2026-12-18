@@ -44,10 +44,11 @@ async function readJson(req) {
   return JSON.parse(Buffer.concat(chunks).toString());
 }
 
-async function scenario({ mode = '', large = false, archive = 'zip', failure = '', artifacts = false, templateId = '' }) {
+async function scenario({ mode = '', large = false, archive = 'zip', failure = '', artifacts = false, templateId = '', workspaceOverride = null, excludePatterns = '' }) {
   const calls = [];
   const serverErrors = [];
   let uploaded = false;
+  let uploadedChunks = [];
   let baseUrl;
   const server = https.createServer({ key, cert }, async (req, res) => {
     const url = new URL(req.url, baseUrl);
@@ -87,7 +88,11 @@ async function scenario({ mode = '', large = false, archive = 'zip', failure = '
         expect(url.searchParams.get('system')).toBe(mode === 'signed' && !artifacts ? 'engineering' : null);
         expect(url.searchParams.get('typeTitle')).toBe('GitHub Artifacts');
         const crc = new Crc32c();
-        for await (const chunk of req) crc.update(chunk);
+        uploadedChunks = [];
+        for await (const chunk of req) {
+          crc.update(chunk);
+          if (!large) uploadedChunks.push(chunk);
+        }
         expect(url.searchParams.get('crc32cHash')).toBe(String(crc.digest()));
         if (large) return json({ message: 'Direct upload limit is 30 MiB' }, 413);
         uploaded = true;
@@ -129,7 +134,7 @@ async function scenario({ mode = '', large = false, archive = 'zip', failure = '
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   baseUrl = `https://127.0.0.1:${server.address().port}`;
-  const workspace = large ? largeWorkspace : smallWorkspace;
+  const workspace = workspaceOverride || (large ? largeWorkspace : smallWorkspace);
   const bundle = path.resolve(__dirname, artifacts ? '../upload-artifacts/dist/index.js' : 'dist/index.js');
   // Supply only synthetic inputs and basic process configuration to the child.
   const env = {
@@ -142,6 +147,7 @@ async function scenario({ mode = '', large = false, archive = 'zip', failure = '
     INPUT_ARCHIVE_TYPE: archive, INPUT_ARTIFACT_PATTERNS: path.join(workspace, '*'),
     INPUT_SEAL_FIELD_NAME: 'Code Snapshot',
     INPUT_SIGNED_UPLOAD_TEMPLATE_ID: templateId,
+    INPUT_EXCLUDE_PATTERNS: excludePatterns,
   };
   try {
     const result = await new Promise(resolve => execFile(process.execPath, [bundle],
@@ -157,7 +163,7 @@ async function scenario({ mode = '', large = false, archive = 'zip', failure = '
       expect(logs).not.toContain('signature=synthetic');
       expect((await fs.readdir(directory)).filter(name => name.startsWith('codebase-snapshot-'))).toEqual([]);
     }
-    return { ...result, calls };
+    return { ...result, calls, uploadedBody: Buffer.concat(uploadedChunks) };
   } finally {
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));
@@ -203,4 +209,37 @@ test('large default snapshot still uses only the legacy endpoint', async () => {
   expect(result.code).toBe(1);
   expect(result.calls.at(-1)).toBe('POST /api/files');
   expect(result.calls.some(call => call.includes('/v3/'))).toBe(false);
+}, 120000);
+
+test.each(['zip', 'tar'])('snapshot %s archive always excludes .git and .env* even when exclude_patterns is empty', async archive => {
+  const secretWorkspace = path.join(directory, `secret-ws-${archive}`);
+  await fs.mkdir(path.join(secretWorkspace, '.git', 'refs'), { recursive: true });
+  await fs.mkdir(path.join(secretWorkspace, 'nested', '.git'), { recursive: true });
+  await fs.mkdir(path.join(secretWorkspace, '.github', 'workflows'), { recursive: true });
+  await fs.mkdir(path.join(secretWorkspace, 'src'), { recursive: true });
+  await fs.writeFile(path.join(secretWorkspace, '.git', 'config'), 'extraheader = AUTHORIZATION: basic SYNTHETIC_GIT_SECRET\n');
+  await fs.writeFile(path.join(secretWorkspace, 'nested', '.git', 'config'), 'SYNTHETIC_NESTED_GIT_SECRET\n');
+  await fs.writeFile(path.join(secretWorkspace, '.env'), 'SYNTHETIC_ENV_SECRET=1\n');
+  await fs.writeFile(path.join(secretWorkspace, '.env.local'), 'SYNTHETIC_ENV_LOCAL_SECRET=1\n');
+  await fs.writeFile(path.join(secretWorkspace, 'nested', '.env'), 'SYNTHETIC_NESTED_ENV=1\n');
+  await fs.writeFile(path.join(secretWorkspace, 'nested', '.env.production'), 'SYNTHETIC_NESTED_ENV_PROD=1\n');
+  await fs.writeFile(path.join(secretWorkspace, '.gitignore'), 'node_modules/\n');
+  await fs.writeFile(path.join(secretWorkspace, '.github', 'workflows', 'ci.yml'), 'name: ci\n');
+  await fs.writeFile(path.join(secretWorkspace, 'src', 'app.txt'), 'safe source\n');
+
+  const result = await scenario({ archive, workspaceOverride: secretWorkspace, excludePatterns: '' });
+  expect(result.code).toBe(0);
+  const archiveFile = path.join(directory, `captured-${archive}.${archive === 'tar' ? 'tar.gz' : 'zip'}`);
+  await fs.writeFile(archiveFile, result.uploadedBody);
+  const listing = (archive === 'tar'
+    ? execFileSync('tar', ['-tzf', archiveFile], { encoding: 'utf8' })
+    : execFileSync('unzip', ['-Z1', archiveFile], { encoding: 'utf8' }))
+    .split('\n')
+    .filter(Boolean);
+
+  expect(listing).toContain('src/app.txt');
+  expect(listing).toContain('.gitignore');
+  expect(listing).toContain('.github/workflows/ci.yml');
+  expect(listing.some(entry => /(^|\/)\.git(\/|$)/.test(entry))).toBe(false);
+  expect(listing.some(entry => /(^|\/)\.env(\.|$)/.test(entry))).toBe(false);
 }, 120000);

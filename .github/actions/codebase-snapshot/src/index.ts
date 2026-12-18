@@ -20,6 +20,7 @@ import {
 	archiveEntities,
 } from '../../common/src/seal-api.js'; // Adjust paths
 import { uploadSnapshotFile } from './upload.js';
+import { buildExcludePatterns } from './exclusions.js';
 
 // Define types for archiver errors
 interface ArchiverError extends Error {
@@ -78,8 +79,8 @@ async function createArchive(
 	core.info(`Archive type: ${archiveConfig.format} (${archiveConfig.extension})`);
 	core.info(`Archive path: ${archivePath}`);
 
-	const patterns = inputs.excludePatterns.split(/\s+/).filter(p => p.length > 0);
-	core.info(`Exclude patterns: ${patterns.join(', ') || 'None'}`);
+	const patterns = buildExcludePatterns(inputs.excludePatterns);
+	core.info(`Exclude patterns: ${patterns.join(', ')}`);
 
 	return new Promise<string>((resolve, reject) => {
 		const output = fsSync.createWriteStream(archivePath);
