@@ -1,0 +1,54 @@
+name: Test Actions
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  node-actions:
+    name: Node Actions Build & Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: .github/actions
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: .github/actions/package-lock.json
+      - run: npm ci
+      - run: npm run all
+
+  seal-verify-action:
+    name: Rust seal-verify Action Validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Lint shell scripts
+        run: |
+          bash -n .github/actions/seal-verify/run.sh
+          bash -n .github/actions/seal-verify/test.sh
+      - name: Validate action.yml schema & fail-closed security invariants
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          yml = pathlib.Path('.github/actions/seal-verify/action.yml').read_text()
+          assert "using: 'composite'" in yml, "must be a zero-npm composite action"
+          assert "github.event.pull_request.head.sha" in yml, "must bind pr.head.sha"
+          assert "supersedes:" in yml, "must expose supersedes causal lineage input"
+          assert "seal_verify_sha256:" in yml, "must enforce SHA-256 pinning"
+          run_sh = pathlib.Path('.github/actions/seal-verify/run.sh').read_text()
+          assert "--proto '=https'" in run_sh, "must enforce HTTPS-only transport"
+          assert "--max-redirs 0" in run_sh, "must disable redirects when sending bearer token"
+          assert "::add-mask::" in run_sh, "must mask secrets"
+          print("action.yml and run.sh invariants verified.")
+          PY

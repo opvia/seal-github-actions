@@ -1,0 +1,168 @@
+name: 'Seal Verify & Signed CI Receipt'
+description: 'Emit Ed25519-signed seal.edge.receipt.v1 CI receipts bound to exact pr.head.sha with causal supersedes lineage, or verify receipts/chains/Decision ZIPs offline using the static Rust seal-verify binary (zero npm install).'
+author: 'Seal'
+
+inputs:
+  mode:
+    description: 'Operation mode: emit-ci, verify-receipt, verify-chain, verify-zip, or verify-manifest'
+    required: false
+    default: 'emit-ci'
+  seal_verify_bin:
+    description: 'Optional path to a preinstalled static seal-verify binary'
+    required: false
+    default: ''
+  seal_verify_url:
+    description: 'Optional HTTPS URL to download a pinned seal-verify binary (requires seal_verify_sha256)'
+    required: false
+    default: ''
+  seal_verify_sha256:
+    description: 'Required 64-hex SHA-256 checksum when downloading seal-verify via seal_verify_url'
+    required: false
+    default: ''
+  repository:
+    description: 'Repository in OWNER/REPO format'
+    required: false
+    default: ${{ github.repository }}
+  head_sha:
+    description: 'Exact commit SHA to bind (defaults to pull_request.head.sha on PR events, never synthetic merge SHA)'
+    required: false
+    default: ${{ github.event.pull_request.head.sha || github.sha }}
+  pr_number:
+    description: 'Pull request number (if applicable)'
+    required: false
+    default: ${{ github.event.pull_request.number || '' }}
+  run_id:
+    description: 'Workflow run identifier'
+    required: false
+    default: ${{ github.run_id }}
+  spec_version:
+    description: 'Validation specification version bound into the receipt'
+    required: false
+    default: '1.0.0'
+  environment_class:
+    description: 'Environment class: validation, staging, development, or local'
+    required: false
+    default: 'validation'
+  checks:
+    description: 'Newline-separated NAME=pass|fail check verdicts for emit-ci'
+    required: false
+    default: ''
+  checks_json:
+    description: 'Optional path to a JSON array of {name, passed, message?} check verdicts'
+    required: false
+    default: ''
+  artifacts:
+    description: 'Newline-separated file paths whose SHA-256 digests are bound into completeness.artifactDigests'
+    required: false
+    default: ''
+  supersedes:
+    description: 'Optional 64-hex receiptSha256 of an earlier attempt receipt to link causally without erasing failed runs'
+    required: false
+    default: ''
+  state_dir:
+    description: 'Directory storing receipt-signing-key.json (defaults to a runner temp directory)'
+    required: false
+    default: ''
+  receipt_signing_key_json:
+    description: 'Optional JSON secret containing persistent Ed25519 receipt-signing-key.json (masked and wiped after signing)'
+    required: false
+    default: ''
+  output_path:
+    description: 'Output path for the emitted signed receipt JSON'
+    required: false
+    default: ''
+  public_key_out:
+    description: 'Output path for the producer SPKI public key PEM'
+    required: false
+    default: ''
+  verify_files:
+    description: 'Target path(s) for verify-receipt, verify-chain (comma-separated), verify-zip, or verify-manifest'
+    required: false
+    default: ''
+  trusted_public_key:
+    description: 'Path to pinned SPKI public key PEM for offline verification'
+    required: false
+    default: ''
+  trusted_key_id:
+    description: 'Optional pinned 64-hex keyId for offline verification'
+    required: false
+    default: ''
+  allow_extra:
+    description: 'Allow extra unmanifested files during verify-zip / verify-manifest (default false = fail closed)'
+    required: false
+    default: 'false'
+  require_receipts:
+    description: 'Require at least one valid embedded receipt inside Decision ZIP during verify-zip'
+    required: false
+    default: 'true'
+  seal_api_base_url:
+    description: 'Optional HTTPS Seal Platform API base URL (e.g. https://backend.seal.run/api) to deliver the signed receipt to POST /api/v3/edge-receipts'
+    required: false
+    default: ''
+  seal_api_token:
+    description: 'Optional Seal API Bearer token when delivering receipts to seal_api_base_url'
+    required: false
+    default: ''
+  fail_on_verdict:
+    description: 'Fail the workflow step if emitted receipt verdict is not pass (receipt is still written and delivered first)'
+    required: false
+    default: 'true'
+
+outputs:
+  receipt_path:
+    description: 'Path to the emitted signed receipt JSON file'
+    value: ${{ steps.seal_verify.outputs.receipt_path }}
+  receipt_sha256:
+    description: 'Canonical RFC 8785 SHA-256 of the emitted receipt (feed into supersedes on retries)'
+    value: ${{ steps.seal_verify.outputs.receipt_sha256 }}
+  key_id:
+    description: 'Producer Ed25519 keyId'
+    value: ${{ steps.seal_verify.outputs.key_id }}
+  public_key_path:
+    description: 'Path to the exported producer SPKI public key PEM'
+    value: ${{ steps.seal_verify.outputs.public_key_path }}
+  verified_commit_sha:
+    description: 'Exact commit SHA (pr.head.sha) bound into the receipt'
+    value: ${{ steps.seal_verify.outputs.verified_commit_sha }}
+  verdict:
+    description: 'Derived receipt verificationVerdict (pass, fail, incomplete, or not_applicable)'
+    value: ${{ steps.seal_verify.outputs.verdict }}
+
+runs:
+  using: 'composite'
+  steps:
+    - id: seal_verify
+      name: Run Rust seal-verify
+      shell: bash
+      env:
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_SEAL_VERIFY_BIN: ${{ inputs.seal_verify_bin }}
+        INPUT_SEAL_VERIFY_URL: ${{ inputs.seal_verify_url }}
+        INPUT_SEAL_VERIFY_SHA256: ${{ inputs.seal_verify_sha256 }}
+        INPUT_REPOSITORY: ${{ inputs.repository }}
+        INPUT_HEAD_SHA: ${{ inputs.head_sha }}
+        INPUT_PR_NUMBER: ${{ inputs.pr_number }}
+        INPUT_RUN_ID: ${{ inputs.run_id }}
+        INPUT_SPEC_VERSION: ${{ inputs.spec_version }}
+        INPUT_ENVIRONMENT_CLASS: ${{ inputs.environment_class }}
+        INPUT_CHECKS: ${{ inputs.checks }}
+        INPUT_CHECKS_JSON: ${{ inputs.checks_json }}
+        INPUT_ARTIFACTS: ${{ inputs.artifacts }}
+        INPUT_SUPERSEDES: ${{ inputs.supersedes }}
+        INPUT_STATE_DIR: ${{ inputs.state_dir }}
+        INPUT_RECEIPT_SIGNING_KEY_JSON: ${{ inputs.receipt_signing_key_json }}
+        INPUT_OUTPUT_PATH: ${{ inputs.output_path }}
+        INPUT_PUBLIC_KEY_OUT: ${{ inputs.public_key_out }}
+        INPUT_VERIFY_FILES: ${{ inputs.verify_files }}
+        INPUT_TRUSTED_PUBLIC_KEY: ${{ inputs.trusted_public_key }}
+        INPUT_TRUSTED_KEY_ID: ${{ inputs.trusted_key_id }}
+        INPUT_ALLOW_EXTRA: ${{ inputs.allow_extra }}
+        INPUT_REQUIRE_RECEIPTS: ${{ inputs.require_receipts }}
+        INPUT_SEAL_API_BASE_URL: ${{ inputs.seal_api_base_url }}
+        INPUT_SEAL_API_TOKEN: ${{ inputs.seal_api_token }}
+        INPUT_FAIL_ON_VERDICT: ${{ inputs.fail_on_verdict }}
+      run: bash "${{ github.action_path }}/run.sh"
+
+branding:
+  icon: 'shield'
+  color: 'green'
