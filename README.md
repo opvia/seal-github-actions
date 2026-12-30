@@ -72,6 +72,38 @@ This action finds specific files (artifacts) within the repository based on patt
 *   `seal_field_name` (optional, default: `Release Artifact(s)`): Name of the reference field in the Seal entity to link the artifacts.
 *   `seal_file_type_title` (optional, default: `GitHub-Artifacts`): Title for the uploaded file type in Seal.
 
+### 3. Seal Verify & Signed CI Receipt Action (`.github/actions/seal-verify`)
+
+A zero-Node / zero-`npm install` composite action backed by the static Rust [`seal-verify`](https://github.com/opvia/edge/tree/main/rust/crates/seal-verify) binary (built on `seal-proof-core`).
+
+**Functionality:**
+
+1.  **Strict `pr.head.sha` Binding (`mode: emit-ci`):** Defaults `head_sha` to `${{ github.event.pull_request.head.sha || github.sha }}` (never the synthetic PR merge commit), binding CI check outcomes and SHA-256 artifact digests into a canonical RFC 8785 `seal.edge.receipt.v1` Ed25519-signed receipt.
+2.  **Causal `supersedes` Lineage:** Failed attempts still write (and optionally deliver to Seal `POST /api/v3/edge-receipts` over HTTPS with zero redirects) their signed `verdict=fail` receipt before failing the step. Subsequent retries pass the prior `receipt_sha256` into `supersedes`, preserving full audit history without erasing failures.
+3.  **Offline Fail-Closed Verification (`verify-receipt`, `verify-chain`, `verify-zip`, `verify-manifest`):** Verifies receipts, causal chains, and Decision ZIPs + `MANIFEST.sha256` completely offline against pinned public keys (`trusted_public_key` / `trusted_key_id`), rejecting tampered payloads, unmanifested files, self-signed forgeries, and forbidden `"approved"` verdicts.
+4.  **Pinned Binary Supply Chain:** Accepts a preinstalled `seal_verify_bin` (or `seal-verify` on `PATH` / container image) or downloads from an `https://` `seal_verify_url` with mandatory 64-hex `seal_verify_sha256` verification.
+
+**Example (Emit Signed CI Receipt):**
+
+```yaml
+- name: Emit Signed Seal CI Receipt
+  id: seal_receipt
+  uses: opvia/seal-github-actions/.github/actions/seal-verify@main # Pin to commit SHA
+  with:
+    mode: emit-ci
+    seal_verify_url: 'https://github.com/opvia/edge/releases/download/v1.3.29/seal-verify-Linux-x64'
+    seal_verify_sha256: '<64-hex-sha256>'
+    spec_version: '1.3.29'
+    checks: |
+      unit-tests=pass
+      lint=pass
+    artifacts: |
+      dist/release-bundle.tar.gz
+    receipt_signing_key_json: ${{ secrets.SEAL_CI_RECEIPT_KEY_JSON }}
+    seal_api_base_url: 'https://backend.seal.run/api'
+    seal_api_token: ${{ secrets.SEAL_API_TOKEN }}
+```
+
 ## Usage
 
 These actions are intended to be called from workflow files (`.github/workflows/`) in your repositories that need to integrate with Seal. You can use them either by referencing the published Docker image on GitHub Container Registry (GHCR) or by checking out this repository and referencing the action path directly.
