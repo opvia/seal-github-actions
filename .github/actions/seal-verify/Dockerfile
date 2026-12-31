@@ -1,6 +1,6 @@
 # Multi-stage container for the static Rust `seal-verify` GitHub Action (zero Node.js runtime).
 # Expects a pinned seal-verify binary URL + SHA-256 build arg, or builds from pinned opvia/edge source.
-FROM alpine:3.21
+FROM alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
 
 ARG SEAL_VERIFY_URL=""
 ARG SEAL_VERIFY_SHA256=""
